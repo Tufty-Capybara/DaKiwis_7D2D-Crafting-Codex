@@ -1,0 +1,2363 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>7D2D Crafting Codex — V3.x Recipe Explorer &amp; XML Parser</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- React 18 & ReactDOM 18 UMD -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+
+  <!-- Babel Standalone for zero-build in-browser JSX compilation -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    /* Custom subtle scrollbar & touch enhancements */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    body {
+      background-color: #09090b;
+      color: #f4f4f5;
+      -webkit-tap-highlight-color: transparent;
+    }
+  </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 antialiased selection:bg-amber-500/30 selection:text-amber-200">
+  <div id="root">
+    <!-- Loading fallback while Babel compiles JSX -->
+    <div class="min-h-screen flex flex-col items-center justify-center gap-3 text-zinc-400">
+      <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center animate-pulse">
+        <span class="text-amber-400 font-bold text-lg">7D</span>
+      </div>
+      <p class="text-sm font-medium">Loading 7 Days to Die Crafting Codex...</p>
+    </div>
+  </div>
+
+  <script type="text/babel">
+    const { useState, useMemo, useRef } = React;
+
+    // =========================================================================
+    // 1. INLINE SVG ICON COMPONENTS (Zero external icon CDN dependency)
+    // =========================================================================
+    const IconBase = ({ className = "w-4 h-4", children, strokeWidth = 2 }) => (
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={className}
+      >
+        {children}
+      </svg>
+    );
+
+    const Icons = {
+      Search: (p) => (
+        <IconBase {...p}>
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </IconBase>
+      ),
+      Hammer: (p) => (
+        <IconBase {...p}>
+          <path d="m15 12-8.5 8.5c-.83.83-2.17.83-3 0 0 0 0 0 0 0a2.12 2.12 0 0 1 0-3L12 9" />
+          <path d="M17.64 15 22 10.64" />
+          <path d="m20.91 11.7-1.25-1.25c-.6-.6-.93-1.4-.93-2.25v-.86L16.01 4.6a5.56 5.56 0 0 0-3.94-1.64H9l.92.82A6.18 6.18 0 0 1 12 8.4v1.56l2 2h2.47l2.26 1.91" />
+        </IconBase>
+      ),
+      Flame: (p) => (
+        <IconBase {...p}>
+          <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
+        </IconBase>
+      ),
+      FlaskConical: (p) => (
+        <IconBase {...p}>
+          <path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2" />
+          <path d="M8.5 2h7" />
+          <path d="M7 16h10" />
+        </IconBase>
+      ),
+      Wrench: (p) => (
+        <IconBase {...p}>
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+        </IconBase>
+      ),
+      Cog: (p) => (
+        <IconBase {...p}>
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </IconBase>
+      ),
+      Hand: (p) => (
+        <IconBase {...p}>
+          <path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2" />
+          <path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2" />
+          <path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8" />
+          <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
+        </IconBase>
+      ),
+      Upload: (p) => (
+        <IconBase {...p}>
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" x2="12" y1="3" y2="15" />
+        </IconBase>
+      ),
+      Download: (p) => (
+        <IconBase {...p}>
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" x2="12" y1="15" y2="3" />
+        </IconBase>
+      ),
+      FileCode2: (p) => (
+        <IconBase {...p}>
+          <path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" />
+          <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+          <path d="m5 12-3 3 3 3" />
+          <path d="m9 18 3-3-3-3" />
+        </IconBase>
+      ),
+      BookOpen: (p) => (
+        <IconBase {...p}>
+          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+          <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+        </IconBase>
+      ),
+      Unlock: (p) => (
+        <IconBase {...p}>
+          <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+          <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+        </IconBase>
+      ),
+      Clock: (p) => (
+        <IconBase {...p}>
+          <circle cx="12" cy="12" r="10" />
+          <polyline points="12 6 12 12 16 14" />
+        </IconBase>
+      ),
+      Layers: (p) => (
+        <IconBase {...p}>
+          <polygon points="12 2 2 7 12 12 22 7 12 2" />
+          <polyline points="2 17 12 22 22 17" />
+          <polyline points="2 12 12 17 22 12" />
+        </IconBase>
+      ),
+      ChevronRight: (p) => (
+        <IconBase {...p}>
+          <polyline points="9 18 15 12 9 6" />
+        </IconBase>
+      ),
+      ChevronDown: (p) => (
+        <IconBase {...p}>
+          <polyline points="6 9 12 15 18 9" />
+        </IconBase>
+      ),
+      X: (p) => (
+        <IconBase {...p}>
+          <line x1="18" x2="6" y1="6" y2="18" />
+          <line x1="6" x2="18" y1="6" y2="18" />
+        </IconBase>
+      ),
+      RotateCcw: (p) => (
+        <IconBase {...p}>
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+        </IconBase>
+      ),
+      ArrowUpRight: (p) => (
+        <IconBase {...p}>
+          <line x1="7" x2="17" y1="17" y2="7" />
+          <polyline points="7 7 17 7 17 17" />
+        </IconBase>
+      ),
+      CheckCircle2: (p) => (
+        <IconBase {...p}>
+          <circle cx="12" cy="12" r="10" />
+          <path d="m9 12 2 2 4-4" />
+        </IconBase>
+      ),
+      AlertTriangle: (p) => (
+        <IconBase {...p}>
+          <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+          <line x1="12" x2="12" y1="9" y2="13" />
+          <line x1="12" x2="12.01" y1="17" y2="17" />
+        </IconBase>
+      ),
+      Database: (p) => (
+        <IconBase {...p}>
+          <ellipse cx="12" cy="5" rx="9" ry="3" />
+          <path d="M3 5V19A9 3 0 0 0 21 19V5" />
+          <path d="M3 12A9 3 0 0 0 21 12" />
+        </IconBase>
+      ),
+      Filter: (p) => (
+        <IconBase {...p}>
+          <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+        </IconBase>
+      ),
+      Sparkles: (p) => (
+        <IconBase {...p}>
+          <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
+        </IconBase>
+      ),
+      FileSpreadsheet: (p) => (
+        <IconBase {...p}>
+          <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
+          <polyline points="14 2 14 8 20 8" />
+          <path d="M8 13h2" />
+          <path d="M8 17h2" />
+          <path d="M14 13h2" />
+          <path d="M14 17h2" />
+        </IconBase>
+      )
+    };
+
+    // =========================================================================
+    // 2. CURATED 7 DAYS TO DIE (V3.3/V3.4) VANILLA RECIPE DATABASE (56 RECIPES)
+    // =========================================================================
+    const VANILLA_RECIPES = [
+      // --- HANDCRAFT / BACKPACK ---
+      {
+        id: 'stoneAxe',
+        name: 'Stone Axe',
+        area: 'backpack',
+        count: 1,
+        craftTime: 3,
+        unlock: 'Default',
+        category: 'Tools',
+        ingredients: [
+          { name: 'Small Stone', count: 2 },
+          { name: 'Plant Fibers', count: 2 },
+          { name: 'Wood', count: 2 }
+        ]
+      },
+      {
+        id: 'woodenClub',
+        name: 'Wooden Club',
+        area: 'backpack',
+        count: 1,
+        craftTime: 4,
+        unlock: 'Default',
+        category: 'Weapons',
+        ingredients: [
+          { name: 'Wood', count: 5 }
+        ]
+      },
+      {
+        id: 'primitiveBow',
+        name: 'Primitive Bow',
+        area: 'backpack',
+        count: 1,
+        craftTime: 5,
+        unlock: 'Default',
+        category: 'Weapons',
+        ingredients: [
+          { name: 'Wood', count: 4 },
+          { name: 'Plant Fibers', count: 3 }
+        ]
+      },
+      {
+        id: 'stoneArrow',
+        name: 'Stone Arrow',
+        area: 'backpack',
+        count: 1,
+        craftTime: 1,
+        unlock: 'Default',
+        category: 'Ammo',
+        ingredients: [
+          { name: 'Small Stone', count: 1 },
+          { name: 'Wood', count: 1 },
+          { name: 'Feather', count: 1 }
+        ]
+      },
+      {
+        id: 'bandage',
+        name: 'Bandage',
+        area: 'backpack',
+        count: 1,
+        craftTime: 2,
+        unlock: 'Default',
+        category: 'Medical',
+        ingredients: [
+          { name: 'Cloth Fragments', count: 2 }
+        ]
+      },
+      {
+        id: 'firstAidBandage',
+        name: 'First Aid Bandage',
+        area: 'backpack',
+        count: 1,
+        craftTime: 4,
+        unlock: 'Medical Journal Vol. 1',
+        category: 'Medical',
+        ingredients: [
+          { name: 'Bandage', count: 1 },
+          { name: 'Aloe Cream', count: 1 }
+        ]
+      },
+      {
+        id: 'firstAidKit',
+        name: 'First Aid Kit',
+        area: 'backpack',
+        count: 1,
+        craftTime: 8,
+        unlock: 'Medical Journal Vol. 4',
+        category: 'Medical',
+        ingredients: [
+          { name: 'Blood Bag', count: 1 },
+          { name: 'First Aid Bandage', count: 1 },
+          { name: 'Grain Alcohol', count: 1 },
+          { name: 'Sewing Kit', count: 1 }
+        ]
+      },
+      {
+        id: 'splint',
+        name: 'Splint',
+        area: 'backpack',
+        count: 1,
+        craftTime: 3,
+        unlock: 'Default',
+        category: 'Medical',
+        ingredients: [
+          { name: 'Wood', count: 2 },
+          { name: 'Cloth Fragments', count: 2 }
+        ]
+      },
+      {
+        id: 'ductTape',
+        name: 'Duct Tape',
+        area: 'backpack',
+        count: 1,
+        craftTime: 2,
+        unlock: 'Default',
+        category: 'Resources',
+        ingredients: [
+          { name: 'Glue', count: 1 },
+          { name: 'Cloth Fragments', count: 1 }
+        ]
+      },
+      {
+        id: 'repairKit',
+        name: 'Repair Kit',
+        area: 'backpack',
+        count: 1,
+        craftTime: 4,
+        unlock: 'Default',
+        category: 'Resources',
+        ingredients: [
+          { name: 'Forged Iron', count: 1 },
+          { name: 'Duct Tape', count: 1 }
+        ]
+      },
+      {
+        id: 'buildingBlock',
+        name: 'Building Block',
+        area: 'backpack',
+        count: 1,
+        craftTime: 1,
+        unlock: 'Default',
+        category: 'Building',
+        ingredients: [
+          { name: 'Wood', count: 2 }
+        ]
+      },
+      {
+        id: 'cobblestoneRocks',
+        name: 'Cobblestone Rocks',
+        area: 'backpack',
+        count: 1,
+        craftTime: 1,
+        unlock: 'Default',
+        category: 'Resources',
+        ingredients: [
+          { name: 'Clay Soil', count: 1 },
+          { name: 'Small Stone', count: 1 }
+        ]
+      },
+      {
+        id: 'campfire',
+        name: 'Campfire',
+        area: 'backpack',
+        count: 1,
+        craftTime: 4,
+        unlock: 'Default',
+        category: 'Workstations',
+        ingredients: [
+          { name: 'Small Stone', count: 5 }
+        ]
+      },
+      {
+        id: 'forge',
+        name: 'Forge',
+        area: 'backpack',
+        count: 1,
+        craftTime: 15,
+        unlock: 'Forge Ahead Vol. 1',
+        category: 'Workstations',
+        ingredients: [
+          { name: 'Small Stone', count: 50 },
+          { name: 'Clay Soil', count: 50 },
+          { name: 'Leather', count: 10 },
+          { name: 'Duct Tape', count: 3 },
+          { name: 'Short Iron Pipe', count: 3 }
+        ]
+      },
+      {
+        id: 'dewCollector',
+        name: 'Dew Collector',
+        area: 'backpack',
+        count: 1,
+        craftTime: 15,
+        unlock: 'Forge Ahead Vol. 2',
+        category: 'Workstations',
+        ingredients: [
+          { name: 'Scrap Polymers', count: 100 },
+          { name: 'Short Iron Pipe', count: 4 },
+          { name: 'Duct Tape', count: 4 }
+        ]
+      },
+      {
+        id: 'woodenStorageChest',
+        name: 'Writable Storage Box',
+        area: 'backpack',
+        count: 1,
+        craftTime: 4,
+        unlock: 'Default',
+        category: 'Furniture',
+        ingredients: [
+          { name: 'Wood', count: 10 },
+          { name: 'Nail', count: 10 }
+        ]
+      },
+      {
+        id: 'lockpick',
+        name: 'Lockpick',
+        area: 'backpack',
+        count: 1,
+        craftTime: 3,
+        unlock: 'Default',
+        category: 'Tools',
+        ingredients: [
+          { name: 'Forged Iron', count: 1 },
+          { name: 'Mechanical Parts', count: 1 }
+        ]
+      },
+      {
+        id: 'pipePistol',
+        name: 'Pipe Pistol',
+        area: 'backpack',
+        count: 1,
+        craftTime: 12,
+        unlock: 'Handgun Magazine Vol. 1',
+        category: 'Weapons',
+        ingredients: [
+          { name: 'Short Iron Pipe', count: 4 },
+          { name: 'Glue', count: 2 },
+          { name: 'Wood', count: 6 }
+        ]
+      },
+      {
+        id: 'pipeMachineGun',
+        name: 'Pipe Machine Gun',
+        area: 'backpack',
+        count: 1,
+        craftTime: 14,
+        unlock: 'Tactical Warfare Vol. 1',
+        category: 'Weapons',
+        ingredients: [
+          { name: 'Short Iron Pipe', count: 6 },
+          { name: 'Glue', count: 3 },
+          { name: 'Wood', count: 8 }
+        ]
+      },
+
+      // --- WORKBENCH ---
+      {
+        id: 'workbench',
+        name: 'Workbench',
+        area: 'workbench',
+        count: 1,
+        craftTime: 30,
+        unlock: 'Forge Ahead Vol. 6',
+        category: 'Workstations',
+        ingredients: [
+          { name: 'Forged Iron', count: 25 },
+          { name: 'Mechanical Parts', count: 20 },
+          { name: 'Wrench', count: 1 },
+          { name: 'Claw Hammer', count: 1 },
+          { name: 'Wood', count: 50 }
+        ]
+      },
+      {
+        id: 'cementMixer',
+        name: 'Cement Mixer',
+        area: 'workbench',
+        count: 1,
+        craftTime: 30,
+        unlock: 'Forge Ahead Vol. 16',
+        category: 'Workstations',
+        ingredients: [
+          { name: 'Forged Iron', count: 25 },
+          { name: 'Spring', count: 4 },
+          { name: 'Engine', count: 1 },
+          { name: 'Mechanical Parts', count: 10 }
+        ]
+      },
+      {
+        id: 'chemistryStation',
+        name: 'Chemistry Station',
+        area: 'workbench',
+        count: 1,
+        craftTime: 45,
+        unlock: 'Forge Ahead Vol. 50',
+        category: 'Workstations',
+        ingredients: [
+          { name: 'Beaker', count: 2 },
+          { name: 'Forged Iron', count: 35 },
+          { name: 'Cooking Pot', count: 3 },
+          { name: 'Short Iron Pipe', count: 10 },
+          { name: 'Acid', count: 3 }
+        ]
+      },
+      {
+        id: 'crucible',
+        name: 'Crucible',
+        area: 'workbench',
+        count: 1,
+        craftTime: 40,
+        unlock: 'Forge Ahead Vol. 75',
+        category: 'Workstation Mods',
+        ingredients: [
+          { name: 'Forged Iron', count: 100 },
+          { name: 'Mechanical Parts', count: 20 },
+          { name: 'Small Stone', count: 1200 },
+          { name: 'Oil', count: 20 },
+          { name: 'Clay Soil', count: 900 }
+        ]
+      },
+      {
+        id: 'bicycle',
+        name: 'Bicycle',
+        area: 'workbench',
+        count: 1,
+        craftTime: 45,
+        unlock: 'Vehicle Adventures Vol. 5',
+        category: 'Vehicles',
+        ingredients: [
+          { name: 'Bicycle Chassis', count: 1 },
+          { name: 'Bicycle Handlebars', count: 1 },
+          { name: 'Wheel', count: 2 },
+          { name: 'Mechanical Parts', count: 6 },
+          { name: 'Leather', count: 4 }
+        ]
+      },
+      {
+        id: 'bicycleChassis',
+        name: 'Bicycle Chassis',
+        area: 'workbench',
+        count: 1,
+        craftTime: 20,
+        unlock: 'Vehicle Adventures Vol. 5',
+        category: 'Vehicle Parts',
+        ingredients: [
+          { name: 'Forged Iron', count: 10 },
+          { name: 'Mechanical Parts', count: 4 },
+          { name: 'Duct Tape', count: 4 },
+          { name: 'Leather', count: 2 }
+        ]
+      },
+      {
+        id: 'bicycleHandlebars',
+        name: 'Bicycle Handlebars',
+        area: 'workbench',
+        count: 1,
+        craftTime: 15,
+        unlock: 'Vehicle Adventures Vol. 5',
+        category: 'Vehicle Parts',
+        ingredients: [
+          { name: 'Forged Iron', count: 4 },
+          { name: 'Mechanical Parts', count: 2 },
+          { name: 'Duct Tape', count: 2 }
+        ]
+      },
+      {
+        id: 'wheel',
+        name: 'Wheel',
+        area: 'workbench',
+        count: 1,
+        craftTime: 18,
+        unlock: 'Vehicle Adventures Vol. 5',
+        category: 'Vehicle Parts',
+        ingredients: [
+          { name: 'Forged Iron', count: 4 },
+          { name: 'Scrap Polymers', count: 24 },
+          { name: 'Oil', count: 2 },
+          { name: 'Coal', count: 15 },
+          { name: 'Acid', count: 1 }
+        ]
+      },
+      {
+        id: 'minibike',
+        name: 'Minibike',
+        area: 'workbench',
+        count: 1,
+        craftTime: 60,
+        unlock: 'Vehicle Adventures Vol. 20',
+        category: 'Vehicles',
+        ingredients: [
+          { name: 'Minibike Chassis', count: 1 },
+          { name: 'Minibike Handlebars', count: 1 },
+          { name: 'Wheel', count: 2 },
+          { name: 'Engine', count: 1 },
+          { name: 'Lead Car Battery', count: 1 }
+        ]
+      },
+      {
+        id: 'minibikeChassis',
+        name: 'Minibike Chassis',
+        area: 'workbench',
+        count: 1,
+        craftTime: 25,
+        unlock: 'Vehicle Adventures Vol. 20',
+        category: 'Vehicle Parts',
+        ingredients: [
+          { name: 'Forged Iron', count: 20 },
+          { name: 'Mechanical Parts', count: 8 },
+          { name: 'Duct Tape', count: 6 },
+          { name: 'Leather', count: 6 }
+        ]
+      },
+      {
+        id: 'minibikeHandlebars',
+        name: 'Minibike Handlebars',
+        area: 'workbench',
+        count: 1,
+        craftTime: 20,
+        unlock: 'Vehicle Adventures Vol. 20',
+        category: 'Vehicle Parts',
+        ingredients: [
+          { name: 'Forged Iron', count: 8 },
+          { name: 'Mechanical Parts', count: 4 },
+          { name: 'Electrical Parts', count: 6 },
+          { name: 'Headlight', count: 1 }
+        ]
+      },
+      {
+        id: 'motorcycle',
+        name: 'Motorcycle',
+        area: 'workbench',
+        count: 1,
+        craftTime: 90,
+        unlock: 'Vehicle Adventures Vol. 45',
+        category: 'Vehicles',
+        ingredients: [
+          { name: 'Motorcycle Chassis', count: 1 },
+          { name: 'Motorcycle Handlebars', count: 1 },
+          { name: 'Wheel', count: 2 },
+          { name: 'Engine', count: 1 },
+          { name: 'Lead Car Battery', count: 1 }
+        ]
+      },
+      {
+        id: 'motorcycleChassis',
+        name: 'Motorcycle Chassis',
+        area: 'workbench',
+        count: 1,
+        craftTime: 35,
+        unlock: 'Vehicle Adventures Vol. 45',
+        category: 'Vehicle Parts',
+        ingredients: [
+          { name: 'Forged Steel', count: 25 },
+          { name: 'Mechanical Parts', count: 12 },
+          { name: 'Duct Tape', count: 10 },
+          { name: 'Leather', count: 10 }
+        ]
+      },
+      {
+        id: 'motorcycleHandlebars',
+        name: 'Motorcycle Handlebars',
+        area: 'workbench',
+        count: 1,
+        craftTime: 25,
+        unlock: 'Vehicle Adventures Vol. 45',
+        category: 'Vehicle Parts',
+        ingredients: [
+          { name: 'Forged Steel', count: 10 },
+          { name: 'Mechanical Parts', count: 6 },
+          { name: 'Electrical Parts', count: 10 },
+          { name: 'Headlight', count: 1 }
+        ]
+      },
+      {
+        id: 'ironPickaxe',
+        name: 'Iron Pickaxe',
+        area: 'workbench',
+        count: 1,
+        craftTime: 18,
+        unlock: 'Harvesting Tools Vol. 11',
+        category: 'Tools',
+        ingredients: [
+          { name: 'Forged Iron', count: 12 },
+          { name: 'Wood', count: 10 },
+          { name: 'Leather', count: 3 },
+          { name: 'Duct Tape', count: 3 }
+        ]
+      },
+      {
+        id: 'steelPickaxe',
+        name: 'Steel Pickaxe',
+        area: 'workbench',
+        count: 1,
+        craftTime: 25,
+        unlock: 'Harvesting Tools Vol. 41',
+        category: 'Tools',
+        ingredients: [
+          { name: 'Steel Tool Parts', count: 3 },
+          { name: 'Forged Steel', count: 20 },
+          { name: 'Wood', count: 12 },
+          { name: 'Leather', count: 4 },
+          { name: 'Duct Tape', count: 4 }
+        ]
+      },
+      {
+        id: 'auger',
+        name: 'Auger',
+        area: 'workbench',
+        count: 1,
+        craftTime: 35,
+        unlock: 'Harvesting Tools Vol. 71',
+        category: 'Tools',
+        ingredients: [
+          { name: 'Motor Tool Parts', count: 4 },
+          { name: 'Forged Steel', count: 25 },
+          { name: 'Mechanical Parts', count: 12 },
+          { name: 'Engine', count: 1 },
+          { name: 'Duct Tape', count: 6 }
+        ]
+      },
+      {
+        id: 'ak47',
+        name: 'AK-47 Machine Gun',
+        area: 'workbench',
+        count: 1,
+        craftTime: 25,
+        unlock: 'Tactical Warfare Vol. 11',
+        category: 'Weapons',
+        ingredients: [
+          { name: 'Machine Gun Parts', count: 3 },
+          { name: 'Forged Iron', count: 20 },
+          { name: 'Duct Tape', count: 5 },
+          { name: 'Spring', count: 4 },
+          { name: 'Wood', count: 10 }
+        ]
+      },
+      {
+        id: 'ammo9mm',
+        name: '9mm Bullet',
+        area: 'workbench',
+        count: 1,
+        craftTime: 2,
+        unlock: 'Handgun Magazine Vol. 12',
+        category: 'Ammo',
+        ingredients: [
+          { name: 'Bullet Tip', count: 1 },
+          { name: 'Gunpowder', count: 1 },
+          { name: 'Bullet Casing', count: 1 }
+        ]
+      },
+      {
+        id: 'ammo762mm',
+        name: '7.62mm Bullet',
+        area: 'workbench',
+        count: 1,
+        craftTime: 2,
+        unlock: 'Rifle World Vol. 12',
+        category: 'Ammo',
+        ingredients: [
+          { name: 'Bullet Tip', count: 1 },
+          { name: 'Gunpowder', count: 3 },
+          { name: 'Bullet Casing', count: 1 }
+        ]
+      },
+
+      // --- FORGE ---
+      {
+        id: 'forgedIron',
+        name: 'Forged Iron',
+        area: 'forge',
+        count: 1,
+        craftTime: 4,
+        unlock: 'Forge Ahead Vol. 1',
+        category: 'Resources',
+        ingredients: [
+          { name: 'Iron', count: 12 },
+          { name: 'Clay Soil', count: 6 }
+        ]
+      },
+      {
+        id: 'forgedSteel',
+        name: 'Forged Steel',
+        area: 'forge',
+        count: 1,
+        craftTime: 8,
+        unlock: 'Forge Ahead Vol. 75 (Crucible)',
+        category: 'Resources',
+        ingredients: [
+          { name: 'Iron', count: 24 },
+          { name: 'Clay Soil', count: 12 }
+        ]
+      },
+      {
+        id: 'shortIronPipe',
+        name: 'Short Iron Pipe',
+        area: 'forge',
+        count: 1,
+        craftTime: 3,
+        unlock: 'Forge Ahead Vol. 1',
+        category: 'Resources',
+        ingredients: [
+          { name: 'Iron', count: 4 },
+          { name: 'Clay Soil', count: 2 }
+        ]
+      },
+      {
+        id: 'nail',
+        name: 'Nail',
+        area: 'forge',
+        count: 10,
+        craftTime: 3,
+        unlock: 'Forge Ahead Vol. 1',
+        category: 'Resources',
+        ingredients: [
+          { name: 'Iron', count: 5 },
+          { name: 'Clay Soil', count: 1 }
+        ]
+      },
+      {
+        id: 'bulletTip',
+        name: 'Bullet Tip',
+        area: 'forge',
+        count: 1,
+        craftTime: 1,
+        unlock: 'Forge Ahead Vol. 1',
+        category: 'Ammo Parts',
+        ingredients: [
+          { name: 'Lead', count: 2 },
+          { name: 'Clay Soil', count: 1 }
+        ]
+      },
+      {
+        id: 'bulletCasing',
+        name: 'Bullet Casing',
+        area: 'forge',
+        count: 1,
+        craftTime: 1,
+        unlock: 'Forge Ahead Vol. 1',
+        category: 'Ammo Parts',
+        ingredients: [
+          { name: 'Brass', count: 3 },
+          { name: 'Clay Soil', count: 1 }
+        ]
+      },
+      {
+        id: 'anvil',
+        name: 'Anvil',
+        area: 'forge',
+        count: 1,
+        craftTime: 25,
+        unlock: 'Forge Ahead Vol. 4',
+        category: 'Workstation Mods',
+        ingredients: [
+          { name: 'Iron', count: 200 },
+          { name: 'Clay Soil', count: 40 }
+        ]
+      },
+
+      // --- CAMPFIRE ---
+      {
+        id: 'boiledWater',
+        name: 'Boiled Water',
+        area: 'campfire',
+        count: 1,
+        craftTime: 4,
+        unlock: 'Default (Requires Cooking Pot)',
+        category: 'Food & Drink',
+        ingredients: [
+          { name: 'Murky Water', count: 1 }
+        ]
+      },
+      {
+        id: 'baconAndEggs',
+        name: 'Bacon and Eggs',
+        area: 'campfire',
+        count: 1,
+        craftTime: 12,
+        unlock: 'Home Cooking Weekly Vol. 4',
+        category: 'Food & Drink',
+        ingredients: [
+          { name: 'Raw Meat', count: 5 },
+          { name: 'Egg', count: 2 }
+        ]
+      },
+      {
+        id: 'meatStew',
+        name: 'Meat Stew',
+        area: 'campfire',
+        count: 1,
+        craftTime: 20,
+        unlock: 'Home Cooking Weekly Vol. 16',
+        category: 'Food & Drink',
+        ingredients: [
+          { name: 'Raw Meat', count: 5 },
+          { name: 'Potato', count: 2 },
+          { name: 'Corn', count: 2 },
+          { name: 'Animal Fat', count: 1 },
+          { name: 'Boiled Water', count: 1 }
+        ]
+      },
+      {
+        id: 'goldenRodTea',
+        name: 'Goldenrod Tea',
+        area: 'campfire',
+        count: 1,
+        craftTime: 6,
+        unlock: 'Home Cooking Weekly Vol. 2',
+        category: 'Food & Drink',
+        ingredients: [
+          { name: 'Goldenrod Flower', count: 1 },
+          { name: 'Boiled Water', count: 1 }
+        ]
+      },
+      {
+        id: 'glueCampfire',
+        name: 'Glue',
+        area: 'campfire',
+        count: 1,
+        craftTime: 8,
+        unlock: 'Default (Requires Cooking Pot)',
+        category: 'Resources',
+        ingredients: [
+          { name: 'Bone', count: 7 },
+          { name: 'Murky Water', count: 1 }
+        ]
+      },
+
+      // --- CHEMISTRY STATION ---
+      {
+        id: 'gunpowder',
+        name: 'Gunpowder',
+        area: 'chemistryStation',
+        count: 2,
+        craftTime: 1,
+        unlock: 'Default',
+        category: 'Resources',
+        ingredients: [
+          { name: 'Coal', count: 1 },
+          { name: 'Nitrate Powder', count: 1 }
+        ]
+      },
+      {
+        id: 'gasCan',
+        name: 'Gas Can',
+        area: 'chemistryStation',
+        count: 100,
+        craftTime: 5,
+        unlock: 'Default',
+        category: 'Resources',
+        ingredients: [
+          { name: 'Oil Shale', count: 10 }
+        ]
+      },
+      {
+        id: 'glueChem',
+        name: 'Glue (Bulk Chem)',
+        area: 'chemistryStation',
+        count: 1,
+        craftTime: 4,
+        unlock: 'Default',
+        category: 'Resources',
+        ingredients: [
+          { name: 'Bone', count: 4 },
+          { name: 'Murky Water', count: 1 }
+        ]
+      },
+      {
+        id: 'antibiotics',
+        name: 'Antibiotics',
+        area: 'chemistryStation',
+        count: 1,
+        craftTime: 15,
+        unlock: 'Medical Journal Vol. 7',
+        category: 'Medical',
+        ingredients: [
+          { name: 'Sham Sandwich', count: 4 },
+          { name: 'Nitrate Powder', count: 3 },
+          { name: 'Boiled Water', count: 1 }
+        ]
+      },
+
+      // --- CEMENT MIXER ---
+      {
+        id: 'concreteMix',
+        name: 'Concrete Mix',
+        area: 'cementMixer',
+        count: 1,
+        craftTime: 2,
+        unlock: 'Default',
+        category: 'Building',
+        ingredients: [
+          { name: 'Crushed Sand', count: 1 },
+          { name: 'Small Stone', count: 1 },
+          { name: 'Cement', count: 1 }
+        ]
+      },
+      {
+        id: 'crushedSand',
+        name: 'Crushed Sand',
+        area: 'cementMixer',
+        count: 1,
+        craftTime: 1,
+        unlock: 'Default',
+        category: 'Resources',
+        ingredients: [
+          { name: 'Small Stone', count: 1 }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 3. STATION CONFIGURATION & HELPERS
+    // =========================================================================
+    const STATIONS = [
+      { id: 'all', label: 'All Stations', icon: Icons.Layers, color: 'text-amber-400', badgeBg: 'bg-amber-500/15 border-amber-500/30 text-amber-300' },
+      { id: 'backpack', label: 'Handcraft', icon: Icons.Hand, color: 'text-stone-300', badgeBg: 'bg-stone-500/15 border-stone-500/30 text-stone-300' },
+      { id: 'workbench', label: 'Workbench', icon: Icons.Wrench, color: 'text-sky-400', badgeBg: 'bg-sky-500/15 border-sky-500/30 text-sky-300' },
+      { id: 'forge', label: 'Forge', icon: Icons.Flame, color: 'text-orange-400', badgeBg: 'bg-orange-500/15 border-orange-500/30 text-orange-300' },
+      { id: 'campfire', label: 'Campfire', icon: Icons.Flame, color: 'text-red-400', badgeBg: 'bg-red-500/15 border-red-500/30 text-red-300' },
+      { id: 'chemistryStation', label: 'Chemistry Station', icon: Icons.FlaskConical, color: 'text-emerald-400', badgeBg: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' },
+      { id: 'cementMixer', label: 'Cement Mixer', icon: Icons.Cog, color: 'text-indigo-400', badgeBg: 'bg-indigo-500/15 border-indigo-500/30 text-indigo-300' }
+    ];
+
+    function formatStationName(area) {
+      if (!area || area === 'backpack' || area === 'player') return 'Handcraft';
+      const found = STATIONS.find((s) => s.id.toLowerCase() === area.toLowerCase());
+      if (found) return found.label;
+      return area
+        .replace(/([A-Z])/g, ' $1')
+        .replace(/_/g, ' ')
+        .replace(/^./, (str) => str.toUpperCase())
+        .trim();
+    }
+
+    function getStationMeta(area) {
+      const norm = !area || area === 'player' ? 'backpack' : area;
+      return (
+        STATIONS.find((s) => s.id.toLowerCase() === norm.toLowerCase()) || {
+          id: norm,
+          label: formatStationName(norm),
+          icon: Icons.Hammer,
+          color: 'text-purple-400',
+          badgeBg: 'bg-purple-500/15 border-purple-500/30 text-purple-300'
+        }
+      );
+    }
+
+    function humanizeXmlId(rawId) {
+      if (!rawId) return 'Unknown Item';
+      let cleaned = rawId.replace(
+        /^(resource|drinkJar|food|medical|gun|melee|tool|armor|mod|ammo|vehicle|quest|schematic|cnt|unit_)/,
+        ''
+      );
+      if (!cleaned) cleaned = rawId;
+      return cleaned
+        .replace(/_/g, ' ')
+        .replace(/([a-z])([A-Z])/g, '$1 $2')
+        .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+        .replace(/^./, (c) => c.toUpperCase())
+        .trim();
+    }
+
+    function formatDuration(totalSeconds) {
+      if (!totalSeconds || totalSeconds <= 0) return 'Instant';
+      const hrs = Math.floor(totalSeconds / 3600);
+      const mins = Math.floor((totalSeconds % 3600) / 60);
+      const secs = Math.round(totalSeconds % 60);
+      const parts = [];
+      if (hrs > 0) parts.push(`${hrs}h`);
+      if (mins > 0) parts.push(`${mins}m`);
+      if (secs > 0 || parts.length === 0) parts.push(`${secs}s`);
+      return parts.join(' ');
+    }
+
+    // =========================================================================
+    // 4. CLIENT-SIDE 7D2D XML & LOCALIZATION PARSER
+    // =========================================================================
+    function parseLocalizationCsv(text) {
+      const map = {};
+      if (!text) return map;
+      const lines = text.split(/\r?\n/);
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line || line.startsWith('//')) continue;
+        const cols = [];
+        let current = '';
+        let inQuotes = false;
+        for (let c = 0; c < line.length; c++) {
+          const ch = line[c];
+          if (ch === '"') {
+            inQuotes = !inQuotes;
+          } else if (ch === ',' && !inQuotes) {
+            cols.push(current);
+            current = '';
+          } else {
+            current += ch;
+          }
+        }
+        cols.push(current);
+
+        if (cols.length >= 6) {
+          const key = cols[0].trim();
+          const englishVal = cols[5]?.trim() || cols[cols.length - 1]?.trim();
+          if (key && englishVal && key !== 'Key') {
+            map[key] = englishVal;
+          }
+        } else if (cols.length >= 2) {
+          const key = cols[0].trim();
+          const val = cols[1].trim();
+          if (key && val && key !== 'Key') {
+            map[key] = val;
+          }
+        }
+      }
+      return map;
+    }
+
+    function parse7D2DRecipesXml(xmlString, localizationMap = {}) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(xmlString, 'application/xml');
+      const parserError = doc.querySelector('parsererror');
+      if (parserError) {
+        throw new Error('XML Syntax Error: ' + parserError.textContent.slice(0, 140));
+      }
+
+      const recipeNodes = doc.querySelectorAll('recipe');
+      if (!recipeNodes.length) {
+        throw new Error('No <recipe> tags found in the provided XML.');
+      }
+
+      const resolveName = (rawName) => {
+        if (!rawName) return 'Unknown';
+        if (localizationMap[rawName]) return localizationMap[rawName];
+        return humanizeXmlId(rawName);
+      };
+
+      const parsed = [];
+      recipeNodes.forEach((node, idx) => {
+        const rawName = node.getAttribute('name') || `recipe_${idx}`;
+        const count = parseInt(node.getAttribute('count') || '1', 10) || 1;
+        const craftArea = node.getAttribute('craft_area') || 'backpack';
+        const craftTime = parseFloat(node.getAttribute('craft_time') || '2') || 2;
+        const tags = node.getAttribute('tags') || '';
+        const tooltip = node.getAttribute('tooltip') || '';
+
+        let unlock = 'Default';
+        const tagList = tags.split(',').map((t) => t.trim()).filter(Boolean);
+        if (tagList.includes('learnable')) {
+          unlock = 'Magazine / Schematic Required';
+        }
+        const specificTag = tagList.find(
+          (t) =>
+            ![
+              'learnable',
+              'perkDeadEye',
+              'perkDemolitionsExpert',
+              'perkMachineGunner',
+              'perkGunslinger',
+              'perkBoomstick',
+              'perkArchery',
+              'perkBrawler',
+              'perkPummelPete',
+              'perkSkullCrusher',
+              'perkDeepCuts',
+              'perkElectrocutioner',
+              'perkJavelinMaster',
+              'perkMiner69r',
+              'perkSalvageOperations',
+              'perkMasterChef',
+              'perkPhysician',
+              'perkGreaseMonkey',
+              'perkYeahScience',
+              'perkAdvancedEngineering',
+              'workbenchCrafting',
+              'forgeCrafting',
+              'chemStationCrafting',
+              'cementMixerCrafting',
+              'packMuleCrafting'
+            ].includes(t)
+        );
+        if (tagList.includes('learnable') && specificTag) {
+          unlock = `${humanizeXmlId(specificTag)} (Learnable)`;
+        } else if (tooltip && localizationMap[tooltip]) {
+          unlock = localizationMap[tooltip];
+        }
+
+        const ingredientNodes = node.querySelectorAll('ingredient');
+        const ingredients = [];
+        ingredientNodes.forEach((ingNode) => {
+          const ingRaw = ingNode.getAttribute('name');
+          const ingCount = parseInt(ingNode.getAttribute('count') || '1', 10) || 1;
+          if (ingRaw) {
+            ingredients.push({
+              rawId: ingRaw,
+              name: resolveName(ingRaw),
+              count: ingCount
+            });
+          }
+        });
+
+        if (ingredients.length > 0) {
+          parsed.push({
+            id: `${rawName}_${idx}`,
+            rawId: rawName,
+            name: resolveName(rawName),
+            area: craftArea,
+            count,
+            craftTime,
+            unlock,
+            category: formatStationName(craftArea),
+            ingredients
+          });
+        }
+      });
+
+      return parsed;
+    }
+
+    const SAMPLE_XML_SNIPPET = `<?xml version="1.0" encoding="UTF-8"?>
+<recipes>
+  <!-- Sample 7 Days to Die V3.x recipes.xml snippet -->
+  <recipe name="meleeToolRepairT0StoneAxe" count="1" craft_time="3" tags="packMuleCrafting">
+    <ingredient name="resourceRockSmall" count="2"/>
+    <ingredient name="resourceYuccaFibers" count="2"/>
+    <ingredient name="resourceWood" count="2"/>
+  </recipe>
+
+  <recipe name="workbench" count="1" craft_area="workbench" craft_time="30" tags="learnable,workstationSkill">
+    <ingredient name="resourceForgedIron" count="25"/>
+    <ingredient name="resourceMechanicalParts" count="20"/>
+    <ingredient name="meleeToolRepairT1Wrench" count="1"/>
+    <ingredient name="meleeToolRepairT1ClawHammer" count="1"/>
+    <ingredient name="resourceWood" count="50"/>
+  </recipe>
+
+  <recipe name="vehicle4x4TruckPlaceable" count="1" craft_area="workbench" craft_time="120" tags="learnable,vehiclesSkill">
+    <ingredient name="vehicle4x4TruckChassis" count="1"/>
+    <ingredient name="vehicle4x4TruckAccessories" count="1"/>
+    <ingredient name="vehicleWheels" count="4"/>
+    <ingredient name="smallEngine" count="1"/>
+    <ingredient name="carBattery" count="1"/>
+  </recipe>
+
+  <recipe name="vehicle4x4TruckChassis" count="1" craft_area="workbench" craft_time="45" tags="learnable,vehiclesSkill">
+    <ingredient name="resourceForgedSteel" count="60"/>
+    <ingredient name="resourceMechanicalParts" count="24"/>
+    <ingredient name="resourceDuctTape" count="20"/>
+    <ingredient name="resourceLeather" count="20"/>
+    <ingredient name="resourceElectricParts" count="15"/>
+  </recipe>
+
+  <recipe name="vehicle4x4TruckAccessories" count="1" craft_area="workbench" craft_time="35" tags="learnable,vehiclesSkill">
+    <ingredient name="resourceForgedSteel" count="30"/>
+    <ingredient name="resourceMechanicalParts" count="15"/>
+    <ingredient name="resourceElectricParts" count="20"/>
+    <ingredient name="resourceHeadlight" count="2"/>
+    <ingredient name="resourceScrapPolymers" count="25"/>
+  </recipe>
+
+  <recipe name="resourceForgedSteel" count="1" craft_area="forge" craft_time="8" tags="learnable,workstationSkill">
+    <ingredient name="unit_iron" count="24"/>
+    <ingredient name="unit_clay" count="12"/>
+  </recipe>
+
+  <recipe name="ammoGasCan" count="100" craft_area="chemistryStation" craft_time="5">
+    <ingredient name="resourceOilShale" count="10"/>
+  </recipe>
+</recipes>`;
+
+    // =========================================================================
+    // 5. RECURSIVE CRAFTING TREE ENGINE
+    // =========================================================================
+    function buildRecipeLookup(recipes) {
+      const map = new Map();
+      recipes.forEach((r) => {
+        const key = r.name.toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, r);
+        }
+      });
+      return map;
+    }
+
+    function computeRecursiveBreakdown(recipe, multiplier, recipeLookup) {
+      const rawTotals = new Map();
+      let totalCraftsCount = 0;
+      let totalCraftSeconds = 0;
+
+      function buildTreeNode(itemName, requiredQty, visited = new Set()) {
+        const norm = itemName.toLowerCase();
+        const subRecipe = recipeLookup.get(norm);
+
+        if (!subRecipe || visited.has(norm)) {
+          rawTotals.set(itemName, (rawTotals.get(itemName) || 0) + requiredQty);
+          return {
+            name: itemName,
+            requiredQty,
+            isRaw: true,
+            craftsNeeded: 0,
+            craftTime: 0,
+            area: null,
+            children: []
+          };
+        }
+
+        const craftsNeeded = Math.ceil(requiredQty / (subRecipe.count || 1));
+        const stepTime = craftsNeeded * (subRecipe.craftTime || 0);
+        totalCraftsCount += craftsNeeded;
+        totalCraftSeconds += stepTime;
+
+        const nextVisited = new Set(visited);
+        nextVisited.add(norm);
+
+        const children = subRecipe.ingredients.map((ing) =>
+          buildTreeNode(ing.name, ing.count * craftsNeeded, nextVisited)
+        );
+
+        return {
+          name: subRecipe.name,
+          recipe: subRecipe,
+          requiredQty,
+          producedQty: craftsNeeded * (subRecipe.count || 1),
+          craftsNeeded,
+          craftTime: stepTime,
+          area: subRecipe.area,
+          isRaw: false,
+          children
+        };
+      }
+
+      const targetOutputQty = multiplier * (recipe.count || 1);
+      const rootTree = buildTreeNode(recipe.name, targetOutputQty, new Set());
+
+      const sortedRaw = Array.from(rawTotals.entries())
+        .map(([name, qty]) => ({ name, qty }))
+        .sort((a, b) => b.qty - a.qty);
+
+      return {
+        rootTree,
+        rawMaterials: sortedRaw,
+        totalCraftsCount,
+        totalCraftSeconds
+      };
+    }
+
+    // =========================================================================
+    // 6. RECURSIVE TREE NODE UI COMPONENT
+    // =========================================================================
+    function CraftingTreeNode({ node, depth = 0, onSelectRecipe }) {
+      const [expanded, setExpanded] = useState(depth < 2);
+      const hasChildren = node.children && node.children.length > 0;
+      const stationMeta = node.area ? getStationMeta(node.area) : null;
+
+      return (
+        <div className={`${depth > 0 ? 'ml-3 sm:ml-4 pl-2.5 sm:pl-3 border-l border-zinc-800' : ''} my-1.5`}>
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border transition-colors ${
+              node.isRaw
+                ? 'bg-zinc-900/50 border-zinc-800/80 text-zinc-300'
+                : 'bg-zinc-900 border-zinc-700/80 text-zinc-100'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              {hasChildren ? (
+                <button
+                  onClick={() => setExpanded(!expanded)}
+                  className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-amber-400 transition-colors"
+                  title={expanded ? 'Collapse sub-recipe' : 'Expand sub-recipe'}
+                >
+                  {expanded ? <Icons.ChevronDown className="w-4 h-4" /> : <Icons.ChevronRight className="w-4 h-4" />}
+                </button>
+              ) : (
+                <span className="w-5 inline-block text-center text-zinc-600 text-xs">•</span>
+              )}
+
+              <span className="font-mono font-semibold text-amber-400 text-sm shrink-0">
+                {node.requiredQty.toLocaleString()}×
+              </span>
+
+              {node.recipe && depth > 0 ? (
+                <button
+                  onClick={() => onSelectRecipe(node.recipe)}
+                  className="font-medium text-sm text-zinc-100 hover:text-amber-400 underline decoration-zinc-600 hover:decoration-amber-400 underline-offset-2 truncate flex items-center gap-1 text-left"
+                >
+                  {node.name}
+                  <Icons.ArrowUpRight className="w-3.5 h-3.5 shrink-0 opacity-70" />
+                </button>
+              ) : (
+                <span className="font-medium text-sm truncate">{node.name}</span>
+              )}
+
+              {node.isRaw ? (
+                <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700/60">
+                  Raw / Loot
+                </span>
+              ) : (
+                stationMeta && (
+                  <span className={`text-[11px] px-2 py-0.5 rounded border ${stationMeta.badgeBg}`}>
+                    {stationMeta.label}
+                  </span>
+                )
+              )}
+            </div>
+
+            {!node.isRaw && (
+              <div className="flex items-center gap-3 text-xs text-zinc-400 font-mono">
+                <span>
+                  {node.craftsNeeded} craft{node.craftsNeeded > 1 ? 's' : ''}
+                </span>
+                <span className="flex items-center gap-1 text-zinc-300">
+                  <Icons.Clock className="w-3 h-3 text-amber-400/80" />
+                  {formatDuration(node.craftTime)}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {hasChildren && expanded && (
+            <div className="mt-1">
+              {node.children.map((child, idx) => (
+                <CraftingTreeNode
+                  key={`${child.name}-${idx}`}
+                  node={child}
+                  depth={depth + 1}
+                  onSelectRecipe={onSelectRecipe}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // 7. MAIN APPLICATION COMPONENT
+    // =========================================================================
+    function App() {
+      const [recipes, setRecipes] = useState(VANILLA_RECIPES);
+      const [dataSourceLabel, setDataSourceLabel] = useState('Vanilla V3.3/V3.4 Curated DB');
+      const [isCustomData, setIsCustomData] = useState(false);
+
+      const [searchQuery, setSearchQuery] = useState('');
+      const [searchMode, setSearchMode] = useState('all'); // 'all' | 'output' | 'ingredient'
+      const [selectedStation, setSelectedStation] = useState('all');
+      const [unlockFilter, setUnlockFilter] = useState('all'); // 'all' | 'default' | 'locked'
+
+      const [activeRecipe, setActiveRecipe] = useState(null);
+      const [craftMultiplier, setCraftMultiplier] = useState(1);
+
+      const [showXmlModal, setShowXmlModal] = useState(false);
+      const [xmlText, setXmlText] = useState('');
+      const [locText, setLocText] = useState('');
+      const [parseStatus, setParseStatus] = useState(null);
+      const xmlFileInputRef = useRef(null);
+      const locFileInputRef = useRef(null);
+
+      // Dynamic Station List
+      const availableStations = useMemo(() => {
+        const counts = { all: recipes.length };
+        const extraAreas = new Set();
+
+        recipes.forEach((r) => {
+          const area = !r.area || r.area === 'player' ? 'backpack' : r.area;
+          counts[area] = (counts[area] || 0) + 1;
+          if (!STATIONS.some((s) => s.id.toLowerCase() === area.toLowerCase())) {
+            extraAreas.add(area);
+          }
+        });
+
+        const baseList = STATIONS.map((s) => ({
+          ...s,
+          count: counts[s.id] || 0
+        }));
+
+        extraAreas.forEach((area) => {
+          const meta = getStationMeta(area);
+          baseList.push({
+            ...meta,
+            count: counts[area] || 0
+          });
+        });
+
+        return baseList;
+      }, [recipes]);
+
+      // Filtered Recipes
+      const filteredRecipes = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+
+        return recipes.filter((r) => {
+          const normArea = !r.area || r.area === 'player' ? 'backpack' : r.area;
+          if (selectedStation !== 'all' && normArea.toLowerCase() !== selectedStation.toLowerCase()) {
+            return false;
+          }
+
+          const isDefault = r.unlock.toLowerCase().startsWith('default');
+          if (unlockFilter === 'default' && !isDefault) return false;
+          if (unlockFilter === 'locked' && isDefault) return false;
+
+          if (!q) return true;
+          const matchOutput =
+            r.name.toLowerCase().includes(q) ||
+            (r.rawId && r.rawId.toLowerCase().includes(q)) ||
+            (r.category && r.category.toLowerCase().includes(q));
+          const matchIngredient = r.ingredients.some(
+            (ing) =>
+              ing.name.toLowerCase().includes(q) ||
+              (ing.rawId && ing.rawId.toLowerCase().includes(q))
+          );
+
+          if (searchMode === 'output') return matchOutput;
+          if (searchMode === 'ingredient') return matchIngredient;
+          return matchOutput || matchIngredient;
+        });
+      }, [recipes, searchQuery, searchMode, selectedStation, unlockFilter]);
+
+      const recipeLookup = useMemo(() => buildRecipeLookup(recipes), [recipes]);
+
+      const activeBreakdown = useMemo(() => {
+        if (!activeRecipe) return null;
+        const safeMult = Math.max(1, Math.min(9999, Number(craftMultiplier) || 1));
+        return computeRecursiveBreakdown(activeRecipe, safeMult, recipeLookup);
+      }, [activeRecipe, craftMultiplier, recipeLookup]);
+
+      const usedInRecipes = useMemo(() => {
+        if (!activeRecipe) return [];
+        const targetName = activeRecipe.name.toLowerCase();
+        return recipes.filter((r) =>
+          r.ingredients.some((ing) => ing.name.toLowerCase() === targetName)
+        );
+      }, [activeRecipe, recipes]);
+
+      const handleOpenRecipe = (recipe) => {
+        setActiveRecipe(recipe);
+        setCraftMultiplier(1);
+      };
+
+      const handleSearchIngredientReverse = (ingredientName) => {
+        setActiveRecipe(null);
+        setSearchQuery(ingredientName);
+        setSearchMode('ingredient');
+        setSelectedStation('all');
+      };
+
+      const handleXmlFileUpload = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          setXmlText(ev.target?.result || '');
+          setParseStatus({
+            type: 'success',
+            message: `Loaded "${file.name}" (${(file.size / 1024).toFixed(1)} KB). Click "Parse & Load Recipes" to apply.`
+          });
+        };
+        reader.readAsText(file);
+      };
+
+      const handleLocFileUpload = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          setLocText(ev.target?.result || '');
+          setParseStatus({
+            type: 'success',
+            message: `Loaded localization "${file.name}" (${(file.size / 1024).toFixed(1)} KB).`
+          });
+        };
+        reader.readAsText(file);
+      };
+
+      const handleParseXmlSubmit = () => {
+        if (!xmlText.trim()) {
+          setParseStatus({
+            type: 'error',
+            message: 'Please paste XML content or upload a recipes.xml file first.'
+          });
+          return;
+        }
+        try {
+          const locMap = parseLocalizationCsv(locText);
+          const parsedRecipes = parse7D2DRecipesXml(xmlText, locMap);
+          setRecipes(parsedRecipes);
+          setIsCustomData(true);
+          setDataSourceLabel(`Custom XML (${parsedRecipes.length} recipes)`);
+          setSelectedStation('all');
+          setSearchQuery('');
+          setActiveRecipe(null);
+          setParseStatus({
+            type: 'success',
+            message: `Successfully parsed ${parsedRecipes.length} recipes${
+              Object.keys(locMap).length ? ` with ${Object.keys(locMap).length} localization keys` : ''
+            }!`
+          });
+          setTimeout(() => setShowXmlModal(false), 750);
+        } catch (err) {
+          setParseStatus({ type: 'error', message: err.message });
+        }
+      };
+
+      const handleResetToVanilla = () => {
+        setRecipes(VANILLA_RECIPES);
+        setIsCustomData(false);
+        setDataSourceLabel('Vanilla V3.3/V3.4 Curated DB');
+        setSelectedStation('all');
+        setSearchQuery('');
+        setUnlockFilter('all');
+        setActiveRecipe(null);
+      };
+
+      const handleExportJson = () => {
+        const blob = new Blob([JSON.stringify(recipes, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = isCustomData ? '7d2d_parsed_recipes.json' : '7d2d_vanilla_v3_recipes.json';
+        a.click();
+        URL.revokeObjectURL(url);
+      };
+
+      const handleDownloadSampleXml = () => {
+        const blob = new Blob([SAMPLE_XML_SNIPPET], { type: 'application/xml' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'sample_recipes.xml';
+        a.click();
+        URL.revokeObjectURL(url);
+      };
+
+      return (
+        <div className="min-h-screen bg-zinc-950 text-zinc-100 font-sans flex flex-col">
+          {/* =================================================================
+              TOP NAVIGATION / HEADER BAR
+             ================================================================= */}
+          <header className="sticky top-0 z-30 bg-zinc-950/90 backdrop-blur-md border-b border-zinc-800/90">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+              {/* Brand Title */}
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-700 flex items-center justify-center shadow-lg shadow-amber-950/50 border border-amber-400/30 shrink-0">
+                  <Icons.Hammer className="w-5 h-5 text-zinc-950" strokeWidth={2.5} />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h1 className="text-base sm:text-xl font-extrabold tracking-tight text-zinc-100">
+                      7D2D <span className="text-amber-400">CRAFTING</span> CODEX
+                    </h1>
+                    <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/25">
+                      V3.x / XML PARSER
+                    </span>
+                  </div>
+                  <p className="text-xs text-zinc-400 flex items-center gap-1.5">
+                    <Icons.Database className="w-3 h-3 text-zinc-500 shrink-0" />
+                    <span className="hidden xs:inline">Active Dataset:</span>
+                    <span className={isCustomData ? 'text-emerald-400 font-medium' : 'text-zinc-300 font-medium'}>
+                      {dataSourceLabel}
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex flex-wrap items-center gap-2">
+                {isCustomData && (
+                  <button
+                    onClick={handleResetToVanilla}
+                    className="px-3 py-2.5 rounded-lg text-xs font-medium bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-700 flex items-center gap-1.5 transition-colors"
+                    title="Revert back to built-in Vanilla V3.x database"
+                  >
+                    <Icons.RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Reset Vanilla</span>
+                  </button>
+                )}
+
+                <button
+                  onClick={handleExportJson}
+                  className="px-3 py-2.5 rounded-lg text-xs font-medium bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 flex items-center gap-1.5 transition-colors"
+                  title="Download currently loaded recipes as structured JSON"
+                >
+                  <Icons.Download className="w-3.5 h-3.5 text-sky-400" />
+                  <span>Export JSON</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setParseStatus(null);
+                    setShowXmlModal(true);
+                  }}
+                  className="px-3.5 py-2.5 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-zinc-950 shadow-md shadow-amber-950/40 flex items-center gap-1.5 transition-all"
+                >
+                  <Icons.FileCode2 className="w-4 h-4" strokeWidth={2.25} />
+                  <span>Import recipes.xml</span>
+                </button>
+              </div>
+            </div>
+          </header>
+
+          {/* =================================================================
+              MAIN CONTENT CONTAINER
+             ================================================================= */}
+          <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5 sm:space-y-6">
+            {/* SEARCH & FILTER CONTROL PANEL */}
+            <section className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                {/* Search Input */}
+                <div className="lg:col-span-6 relative">
+                  <Icons.Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={
+                      searchMode === 'ingredient'
+                        ? 'Find recipes using ingredient (e.g., Forged Iron, Duct Tape)...'
+                        : searchMode === 'output'
+                        ? 'Search craftable items (e.g., Motorcycle, Workbench)...'
+                        : 'Search item name or ingredient (e.g., Duct Tape, Forged Steel)...'
+                    }
+                    className="w-full pl-10 pr-10 py-2.5 bg-zinc-950 border border-zinc-700/90 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/40 rounded-xl text-sm text-zinc-100 placeholder-zinc-500 outline-none transition-all"
+                  />
+                  {searchQuery && (
+                    <button
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-zinc-500 hover:text-zinc-200"
+                      aria-label="Clear search"
+                    >
+                      <Icons.X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Search Mode Segmented Toggle */}
+                <div className="lg:col-span-3 flex items-center bg-zinc-950 p-1 rounded-xl border border-zinc-800">
+                  {[
+                    { id: 'all', label: 'All Fields' },
+                    { id: 'output', label: 'Output Item' },
+                    { id: 'ingredient', label: 'Used In' }
+                  ].map((mode) => (
+                    <button
+                      key={mode.id}
+                      onClick={() => setSearchMode(mode.id)}
+                      className={`flex-1 py-2 px-2 rounded-lg text-xs font-medium transition-all ${
+                        searchMode === mode.id
+                          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30 shadow-sm'
+                          : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Unlock Status Filter */}
+                <div className="lg:col-span-3 flex items-center bg-zinc-950 p-1 rounded-xl border border-zinc-800">
+                  {[
+                    { id: 'all', label: 'All Unlocks' },
+                    { id: 'default', label: 'Default' },
+                    { id: 'locked', label: 'Magazine' }
+                  ].map((uf) => (
+                    <button
+                      key={uf.id}
+                      onClick={() => setUnlockFilter(uf.id)}
+                      className={`flex-1 py-2 px-2 rounded-lg text-xs font-medium transition-all ${
+                        unlockFilter === uf.id
+                          ? 'bg-zinc-800 text-zinc-100 border border-zinc-700'
+                          : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {uf.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Station Filter Tabs */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                {availableStations.map((st) => {
+                  const StationIcon = st.icon;
+                  const isSelected = selectedStation.toLowerCase() === st.id.toLowerCase();
+                  return (
+                    <button
+                      key={st.id}
+                      onClick={() => setSelectedStation(st.id)}
+                      className={`shrink-0 flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-medium border transition-all ${
+                        isSelected
+                          ? 'bg-amber-500/15 border-amber-500/50 text-amber-200 shadow-sm'
+                          : 'bg-zinc-950/70 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
+                      }`}
+                    >
+                      <StationIcon className={`w-3.5 h-3.5 ${isSelected ? 'text-amber-400' : st.color}`} />
+                      <span>{st.label}</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md font-mono text-[11px] ${
+                          isSelected ? 'bg-amber-500/25 text-amber-200' : 'bg-zinc-800 text-zinc-400'
+                        }`}
+                      >
+                        {st.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* RESULTS SUMMARY BAR */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400 px-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Icons.Filter className="w-3.5 h-3.5 text-amber-400" />
+                <span>
+                  Showing <strong className="text-zinc-100 font-mono">{filteredRecipes.length}</strong> of{' '}
+                  <span className="font-mono">{recipes.length}</span> recipes
+                </span>
+                {searchQuery && (
+                  <span className="text-amber-400">
+                    • Matching &ldquo;{searchQuery}&rdquo; (
+                    {searchMode === 'ingredient' ? 'Ingredients' : searchMode === 'output' ? 'Outputs' : 'All'})
+                  </span>
+                )}
+              </div>
+              <span className="text-zinc-500">
+                Tap any recipe card for the Recursive Material Tree &amp; Time Calculator
+              </span>
+            </div>
+
+            {/* ===============================================================
+                RECIPE CARDS GRID
+               =============================================================== */}
+            {filteredRecipes.length === 0 ? (
+              <div className="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-10 sm:p-12 text-center space-y-3">
+                <div className="w-12 h-12 rounded-full bg-zinc-800/80 flex items-center justify-center mx-auto text-zinc-500">
+                  <Icons.Search className="w-6 h-6" />
+                </div>
+                <h3 className="text-base font-semibold text-zinc-200">No matching recipes found</h3>
+                <p className="text-sm text-zinc-400 max-w-md mx-auto">
+                  Try clearing your search query, switching search mode to &ldquo;All Fields&rdquo;, or selecting &ldquo;All Stations&rdquo;.
+                </p>
+                <button
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSearchMode('all');
+                    setSelectedStation('all');
+                    setUnlockFilter('all');
+                  }}
+                  className="mt-2 px-4 py-2.5 rounded-lg text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 transition-colors"
+                >
+                  Reset All Filters
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {filteredRecipes.map((recipe) => {
+                  const station = getStationMeta(recipe.area);
+                  const StationIcon = station.icon;
+                  const isDefaultUnlock = recipe.unlock.toLowerCase().startsWith('default');
+
+                  return (
+                    <div
+                      key={recipe.id}
+                      onClick={() => handleOpenRecipe(recipe)}
+                      className="group bg-zinc-900/90 hover:bg-zinc-900 border border-zinc-800 hover:border-amber-500/50 rounded-2xl p-4 flex flex-col justify-between gap-4 cursor-pointer transition-all hover:shadow-lg hover:shadow-black/40"
+                    >
+                      {/* Card Top */}
+                      <div className="space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h3 className="font-bold text-base text-zinc-100 group-hover:text-amber-400 transition-colors leading-snug">
+                              {recipe.name}
+                              {recipe.count > 1 && (
+                                <span className="ml-2 text-xs font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                  ×{recipe.count}
+                                </span>
+                              )}
+                            </h3>
+                            <div className="flex items-center gap-1.5 mt-1 text-xs text-zinc-400">
+                              {isDefaultUnlock ? (
+                                <Icons.Unlock className="w-3 h-3 text-emerald-400 shrink-0" />
+                              ) : (
+                                <Icons.BookOpen className="w-3 h-3 text-amber-400 shrink-0" />
+                              )}
+                              <span className="truncate">{recipe.unlock}</span>
+                            </div>
+                          </div>
+
+                          <span
+                            className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium border ${station.badgeBg}`}
+                          >
+                            <StationIcon className="w-3 h-3" />
+                            {station.label}
+                          </span>
+                        </div>
+
+                        {/* Ingredients Pill List */}
+                        <div className="pt-2 border-t border-zinc-800/80 space-y-1.5">
+                          <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold">
+                            Required Materials
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {recipe.ingredients.map((ing, idx) => {
+                              const isMatchedIng =
+                                searchQuery.trim() &&
+                                ing.name.toLowerCase().includes(searchQuery.trim().toLowerCase());
+                              return (
+                                <span
+                                  key={`${ing.name}-${idx}`}
+                                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs border ${
+                                    isMatchedIng
+                                      ? 'bg-amber-500/20 border-amber-500/50 text-amber-200 font-medium'
+                                      : 'bg-zinc-950/90 border-zinc-800 text-zinc-300'
+                                  }`}
+                                >
+                                  <span className="font-mono font-semibold text-amber-400">
+                                    {ing.count}×
+                                  </span>
+                                  <span>{ing.name}</span>
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Card Footer */}
+                      <div className="pt-2.5 border-t border-zinc-800/70 flex items-center justify-between text-xs text-zinc-400">
+                        <span className="flex items-center gap-1.5 font-mono">
+                          <Icons.Clock className="w-3.5 h-3.5 text-zinc-500" />
+                          {formatDuration(recipe.craftTime)}
+                        </span>
+                        <span className="text-amber-400/80 group-hover:text-amber-400 font-medium flex items-center gap-1">
+                          Inspect Tree
+                          <Icons.ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </main>
+
+          {/* =================================================================
+              FOOTER
+             ================================================================= */}
+          <footer className="border-t border-zinc-900 py-4 px-4 text-center text-xs text-zinc-500">
+            7 Days to Die (V3.x) Crafting Codex • Standalone Client-Side Web App &amp; XML Parser
+          </footer>
+
+          {/* =================================================================
+              MODAL 1: INTERACTIVE RECIPE INSPECTOR & RECURSIVE MATERIAL TREE
+             ================================================================= */}
+          {activeRecipe && activeBreakdown && (
+            <div
+              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+              onClick={() => setActiveRecipe(null)}
+            >
+              <div
+                className="bg-zinc-900 border border-zinc-700/90 rounded-2xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {/* Modal Header */}
+                <div className="px-4 sm:px-5 py-4 bg-zinc-950 border-b border-zinc-800 flex items-start justify-between gap-4">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-lg sm:text-xl font-extrabold text-zinc-100">{activeRecipe.name}</h2>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-lg text-xs font-medium border ${
+                          getStationMeta(activeRecipe.area).badgeBg
+                        }`}
+                      >
+                        {getStationMeta(activeRecipe.area).label}
+                      </span>
+                      {activeRecipe.count > 1 && (
+                        <span className="px-2 py-0.5 rounded-md text-xs font-mono bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                          Yields {activeRecipe.count} per craft
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-zinc-400 mt-1 flex flex-wrap items-center gap-2">
+                      <span>
+                        Unlock: <strong className="text-zinc-200">{activeRecipe.unlock}</strong>
+                      </span>
+                      <span>•</span>
+                      <span>
+                        Base Craft Time:{' '}
+                        <strong className="font-mono text-amber-400">
+                          {formatDuration(activeRecipe.craftTime)}
+                        </strong>
+                      </span>
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setActiveRecipe(null)}
+                    className="p-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 border border-zinc-800 transition-colors"
+                    aria-label="Close inspector"
+                  >
+                    <Icons.X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {/* Modal Scrollable Body */}
+                <div className="p-4 sm:p-5 overflow-y-auto space-y-6">
+                  {/* Quantity Multiplier & Time Calculator Bar */}
+                  <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400 block">
+                        Craft Batches Multiplier
+                      </label>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {[1, 5, 10, 25, 50].map((mult) => (
+                          <button
+                            key={mult}
+                            onClick={() => setCraftMultiplier(mult)}
+                            className={`px-3 py-2 rounded-lg font-mono text-xs font-semibold border transition-all ${
+                              Number(craftMultiplier) === mult
+                                ? 'bg-amber-500 text-zinc-950 border-amber-400'
+                                : 'bg-zinc-900 text-zinc-300 border-zinc-700 hover:border-zinc-500'
+                            }`}
+                          >
+                            {mult}×
+                          </button>
+                        ))}
+                        <input
+                          type="number"
+                          min="1"
+                          max="9999"
+                          value={craftMultiplier}
+                          onChange={(e) => setCraftMultiplier(e.target.value)}
+                          className="w-20 px-2.5 py-2 rounded-lg bg-zinc-900 border border-zinc-700 text-xs font-mono text-zinc-100 focus:border-amber-500 outline-none"
+                          aria-label="Custom batch count"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-4 sm:gap-5 bg-zinc-900/90 px-4 py-2.5 rounded-xl border border-zinc-800">
+                      <div>
+                        <div className="text-[11px] uppercase tracking-wider text-zinc-500">Total Output</div>
+                        <div className="text-sm sm:text-base font-mono font-bold text-emerald-400">
+                          {(Math.max(1, Number(craftMultiplier) || 1) * activeRecipe.count).toLocaleString()} items
+                        </div>
+                      </div>
+                      <div className="h-8 w-px bg-zinc-800" />
+                      <div>
+                        <div className="text-[11px] uppercase tracking-wider text-zinc-500">Direct Craft</div>
+                        <div className="text-sm sm:text-base font-mono font-bold text-amber-400">
+                          {formatDuration(Math.max(1, Number(craftMultiplier) || 1) * activeRecipe.craftTime)}
+                        </div>
+                      </div>
+                      <div className="h-8 w-px bg-zinc-800" />
+                      <div>
+                        <div className="text-[11px] uppercase tracking-wider text-zinc-500">Full Tree Time</div>
+                        <div className="text-sm sm:text-base font-mono font-bold text-sky-400">
+                          {formatDuration(activeBreakdown.totalCraftSeconds)}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Raw Base Materials Summary */}
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <h3 className="text-sm font-bold text-zinc-200 flex items-center gap-2">
+                        <Icons.Sparkles className="w-4 h-4 text-amber-400" />
+                        <span>Total Raw / Base Materials Needed</span>
+                      </h3>
+                      <span className="text-xs text-zinc-500">
+                        Tap any material to see all recipes using it
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 gap-2">
+                      {activeBreakdown.rawMaterials.map((mat) => (
+                        <button
+                          key={mat.name}
+                          onClick={() => handleSearchIngredientReverse(mat.name)}
+                          className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-zinc-950 hover:bg-zinc-800/90 border border-zinc-800 hover:border-amber-500/40 text-left transition-colors group"
+                          title={`Search all recipes that require ${mat.name}`}
+                        >
+                          <span className="text-xs font-medium text-zinc-200 group-hover:text-amber-300 truncate">
+                            {mat.name}
+                          </span>
+                          <span className="font-mono text-xs font-bold text-amber-400 shrink-0">
+                            {mat.qty.toLocaleString()}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Recursive Multi-Tier Crafting Dependency Tree */}
+                  <div className="space-y-2">
+                    <h3 className="text-sm font-bold text-zinc-200 flex items-center gap-2">
+                      <Icons.Layers className="w-4 h-4 text-sky-400" />
+                      <span>Multi-Tier Crafting Dependency Tree</span>
+                    </h3>
+                    <div className="bg-zinc-950/70 border border-zinc-800/90 rounded-xl p-2.5 sm:p-3 overflow-x-auto">
+                      <CraftingTreeNode
+                        node={activeBreakdown.rootTree}
+                        depth={0}
+                        onSelectRecipe={(subRec) => handleOpenRecipe(subRec)}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Reverse "Used In" Lookup */}
+                  <div className="space-y-2.5 pt-2 border-t border-zinc-800">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-bold text-zinc-200">
+                        Used In ({usedInRecipes.length} {usedInRecipes.length === 1 ? 'Recipe' : 'Recipes'})
+                      </h3>
+                      <button
+                        onClick={() => handleSearchIngredientReverse(activeRecipe.name)}
+                        className="text-xs text-amber-400 hover:text-amber-300 flex items-center gap-1"
+                      >
+                        <span>Filter main grid by this ingredient</span>
+                        <Icons.ArrowUpRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    {usedInRecipes.length === 0 ? (
+                      <p className="text-xs text-zinc-500 italic">
+                        This item is a final crafted product and is not used as an ingredient in any loaded recipe.
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {usedInRecipes.map((parentRec) => {
+                          const reqObj = parentRec.ingredients.find(
+                            (i) => i.name.toLowerCase() === activeRecipe.name.toLowerCase()
+                          );
+                          return (
+                            <button
+                              key={parentRec.id}
+                              onClick={() => handleOpenRecipe(parentRec)}
+                              className="px-3 py-2 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 hover:border-amber-500/40 text-xs text-zinc-200 flex items-center gap-2 transition-colors"
+                            >
+                              <span className="font-medium">{parentRec.name}</span>
+                              {reqObj && (
+                                <span className="text-[11px] font-mono text-zinc-400">
+                                  (needs {reqObj.count}×)
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =================================================================
+              MODAL 2: CLIENT-SIDE RECIPES.XML & LOCALIZATION.TXT PARSER
+             ================================================================= */}
+          {showXmlModal && (
+            <div
+              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+              onClick={() => setShowXmlModal(false)}
+            >
+              <div
+                className="bg-zinc-900 border border-zinc-700 rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {/* Header */}
+                <div className="px-4 sm:px-5 py-4 bg-zinc-950 border-b border-zinc-800 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <Icons.FileCode2 className="w-5 h-5 text-amber-400 shrink-0" />
+                    <div>
+                      <h2 className="text-base font-bold text-zinc-100">
+                        7 Days to Die XML Recipe &amp; Mod Importer
+                      </h2>
+                      <p className="text-xs text-zinc-400">
+                        Parse <code className="text-amber-300">Data/Config/recipes.xml</code> locally (supports Vanilla, Darkness Falls, Undead Legacy, etc.)
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setShowXmlModal(false)}
+                    className="p-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 border border-zinc-800"
+                    aria-label="Close XML parser modal"
+                  >
+                    <Icons.X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {/* Body */}
+                <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
+                  {/* File Upload Drop Buttons */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <input
+                        ref={xmlFileInputRef}
+                        type="file"
+                        accept=".xml,text/xml"
+                        onChange={handleXmlFileUpload}
+                        className="hidden"
+                      />
+                      <button
+                        onClick={() => xmlFileInputRef.current?.click()}
+                        className="w-full py-3 px-4 rounded-xl bg-zinc-950 hover:bg-zinc-800/80 border border-dashed border-amber-500/50 text-left flex items-center gap-3 transition-colors"
+                      >
+                        <Icons.Upload className="w-5 h-5 text-amber-400 shrink-0" />
+                        <div>
+                          <div className="text-xs font-bold text-zinc-100">Upload recipes.xml *</div>
+                          <div className="text-[11px] text-zinc-400">Required • 7 Days To Die/Data/Config/</div>
+                        </div>
+                      </button>
+                    </div>
+
+                    <div>
+                      <input
+                        ref={locFileInputRef}
+                        type="file"
+                        accept=".txt,.csv,text/plain"
+                        onChange={handleLocFileUpload}
+                        className="hidden"
+                      />
+                      <button
+                        onClick={() => locFileInputRef.current?.click()}
+                        className="w-full py-3 px-4 rounded-xl bg-zinc-950 hover:bg-zinc-800/80 border border-dashed border-zinc-700 hover:border-sky-500/50 text-left flex items-center gap-3 transition-colors"
+                      >
+                        <Icons.FileSpreadsheet className="w-5 h-5 text-sky-400 shrink-0" />
+                        <div>
+                          <div className="text-xs font-bold text-zinc-100">Upload Localization.txt</div>
+                          <div className="text-[11px] text-zinc-400">Optional • Translates internal XML IDs</div>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Sample XML Helper Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-zinc-950/70 px-3.5 py-2.5 rounded-xl border border-zinc-800 text-xs">
+                    <span className="text-zinc-400">Don&apos;t have your game folder handy?</span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => {
+                          setXmlText(SAMPLE_XML_SNIPPET);
+                          setParseStatus({
+                            type: 'success',
+                            message: 'Loaded sample V3.x XML snippet into editor.'
+                          });
+                        }}
+                        className="text-amber-400 hover:text-amber-300 font-medium underline underline-offset-2"
+                      >
+                        Load Sample XML
+                      </button>
+                      <span className="text-zinc-700">|</span>
+                      <button
+                        onClick={handleDownloadSampleXml}
+                        className="text-sky-400 hover:text-sky-300 font-medium underline underline-offset-2"
+                      >
+                        Download sample_recipes.xml
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Raw XML Textarea */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-zinc-300 block">
+                      Paste <code className="text-amber-300">recipes.xml</code> Content
+                    </label>
+                    <textarea
+                      rows={7}
+                      value={xmlText}
+                      onChange={(e) => setXmlText(e.target.value)}
+                      placeholder='<recipes>&#10;  <recipe name="meleeToolRepairT0StoneAxe" count="1" craft_time="3">&#10;    <ingredient name="resourceRockSmall" count="2"/>&#10;  </recipe>&#10;</recipes>'
+                      className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-amber-500 font-mono text-xs text-zinc-200 placeholder-zinc-600 outline-none"
+                    />
+                  </div>
+
+                  {/* Feedback Status Banner */}
+                  {parseStatus && (
+                    <div
+                      className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
+                        parseStatus.type === 'error'
+                          ? 'bg-red-950/40 border-red-500/40 text-red-200'
+                          : 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
+                      }`}
+                    >
+                      {parseStatus.type === 'error' ? (
+                        <Icons.AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                      ) : (
+                        <Icons.CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                      )}
+                      <span>{parseStatus.message}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Footer */}
+                <div className="px-4 sm:px-5 py-3.5 bg-zinc-950 border-t border-zinc-800 flex items-center justify-end gap-2.5">
+                  <button
+                    onClick={() => setShowXmlModal(false)}
+                    className="px-4 py-2 rounded-lg text-xs font-medium bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-700"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleParseXmlSubmit}
+                    className="px-4 py-2 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-zinc-950 shadow-md transition-colors"
+                  >
+                    Parse &amp; Load Recipes
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
