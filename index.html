@@ -22,7 +22,7 @@
   <div id="root"></div>
 
   <script type="text/babel">
-    const { useState, useMemo } = React;
+    const { useState, useEffect, useMemo } = React;
 
     // --- INLINE SVG ICON COMPONENTS ---
     const Icon = ({ children, className = "w-4 h-4", ...props }) => (
@@ -277,10 +277,28 @@
       return `${hrs}h ${remMins}m`;
     }
 
+    async function fetchFirstAvailableText(candidates) {
+      for (const fileName of candidates) {
+        try {
+          const res = await fetch(`./${fileName}`, { cache: 'no-store' });
+          if (res.ok) {
+            const text = await res.text();
+            if (text && text.trim()) {
+              return { fileName, text };
+            }
+          }
+        } catch (_) {
+          // Ignore network/file protocol errors and try next candidate
+        }
+      }
+      return null;
+    }
+
     // --- MAIN APP COMPONENT ---
     function App() {
       const [recipes, setRecipes] = useState(DEFAULT_RECIPES);
       const [dataSourceLabel, setDataSourceLabel] = useState('Built-in V3.3 / V3.4 Vanilla Core');
+      const [autoLoadStatus, setAutoLoadStatus] = useState('Checking same folder for recipes.xml...');
       const [searchQuery, setSearchQuery] = useState('');
       const [searchMode, setSearchMode] = useState('recipe');
       const [selectedStation, setSelectedStation] = useState('all');
@@ -294,6 +312,57 @@
       const [locTextInput, setLocTextInput] = useState('');
       const [importError, setImportError] = useState('');
       const [importSuccess, setImportSuccess] = useState('');
+
+      useEffect(() => {
+        let cancelled = false;
+
+        async function autoLoadRepoGameFiles() {
+          const xmlResult = await fetchFirstAvailableText(['recipes.xml', 'Recipes.xml']);
+          if (cancelled) return;
+
+          if (!xmlResult) {
+            setAutoLoadStatus('No recipes.xml in folder — using built-in starter set');
+            return;
+          }
+
+          const locResult = await fetchFirstAvailableText([
+            'Localization.txt',
+            'localization.txt',
+            'Localization.csv',
+            'localization.csv',
+          ]);
+          if (cancelled) return;
+
+          try {
+            const locMap = locResult ? parseLocalizationTxt(locResult.text) : {};
+            const parsed = parseRecipesXml(xmlResult.text, locMap);
+            if (cancelled || parsed.length === 0) return;
+
+            setRecipes(parsed);
+            setSelectedRecipe(parsed[0]);
+            setBatchMultiplier(1);
+            setDataSourceLabel(
+              locResult
+                ? `Auto-loaded ${xmlResult.fileName} + ${locResult.fileName} (${parsed.length} recipes)`
+                : `Auto-loaded ${xmlResult.fileName} (${parsed.length} recipes)`
+            );
+            setAutoLoadStatus(
+              locResult
+                ? `Auto-loaded ${xmlResult.fileName} & ${locResult.fileName}`
+                : `Auto-loaded ${xmlResult.fileName} (no Localization file found)`
+            );
+          } catch (err) {
+            if (!cancelled) {
+              setAutoLoadStatus(`Auto-load failed: ${err.message}`);
+            }
+          }
+        }
+
+        autoLoadRepoGameFiles();
+        return () => {
+          cancelled = true;
+        };
+      }, []);
 
       const recipeLookupById = useMemo(() => {
         const map = {};
@@ -548,9 +617,11 @@
                       {recipes.length} Recipes
                     </span>
                   </div>
-                  <p className="text-xs text-zinc-400 flex items-center gap-1.5">
+                  <p className="text-xs text-zinc-400 flex flex-wrap items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
                     Source: <span className="text-zinc-300 font-medium">{dataSourceLabel}</span>
+                    <span className="text-zinc-600">•</span>
+                    <span className="text-[11px] text-amber-400/90">{autoLoadStatus}</span>
                   </p>
                 </div>
               </div>
@@ -937,12 +1008,7 @@
 
                 <div className="p-5 space-y-4 overflow-y-auto text-xs text-zinc-300">
                   <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-800/50 text-amber-200/90 leading-relaxed">
-                    <strong>How to pull 100% of Vanilla or Modded recipes:</strong> Open your game folder at{' '}
-                    <code className="px-1.5 py-0.5 rounded bg-black/50 font-mono text-amber-300">
-                      7 Days To Die/Data/Config/
-                    </code>{' '}
-                    and upload <code className="font-mono text-amber-300">recipes.xml</code> (plus optional{' '}
-                    <code className="font-mono text-amber-300">Localization.txt / .csv</code> to translate internal IDs into clean English names).
+                    <strong>Auto-Load or Manual Import:</strong> Place <code className="font-mono text-amber-300">recipes.xml</code> and optional <code className="font-mono text-amber-300">Localization.txt</code> or <code className="font-mono text-amber-300">Localization.csv</code> in the same folder as <code className="font-mono text-amber-300">index.html</code> to load automatically on startup, or upload files manually below.
                   </div>
 
                   {/* File Uploaders */}
