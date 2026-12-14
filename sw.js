@@ -1,8 +1,10 @@
-const CACHE_NAME = '7d2d-codex-pwa-v1';
+const CACHE_NAME = '7d2d-codex-pwa-v3';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './icon-192.png',
+  './icon-512.png',
   './icon.svg'
 ];
 
